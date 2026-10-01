@@ -7,8 +7,7 @@ library(ggspatial)
 source('scripts/functions/utilities.R')
 source('scripts/functions/theme.R')
 
-lc <- rast('data/land_use/ksrb_lulc_NLCD_Land_Cover_2019.tif') %>%
-  project('epsg:5070')
+lc <- rast('data/land_use/ksrb_lulc_NLCD_Land_Cover_2019.tif')
 kraa <- st_read('data/shapefiles/kraa/kaw_valley_dtf.shp') %>%
   st_transform(crs(lc))
 lc <- crop(lc, kraa)
@@ -37,15 +36,19 @@ zoom_box <- st_buffer(well, zoom_dist)
 
 lc_zoom <- crop(lc, zoom_box)
 kraa_zoom <- st_crop(kraa, zoom_box)
-wimas_zoom <- st_crop(wimas, zoom_box)
+wimas_zoom <- st_crop(wimas, zoom_box) %>%
+  mutate(dist = st_distance(., well)[,1])
 
 ggplot() +
   geom_spatraster(data = lc_zoom, show.legend = F, alpha = 0.25) +
   geom_sf(data = kraa_zoom, fill = NA) +
   geom_sf(data = well) +
   geom_sf(data = well_buffer, fill = NA, linetype = 'dashed', linewidth = 1) +
-  geom_sf(data = wimas_zoom, aes(color = use)) +
-  scale_color_manual(limits = c('IRR'), values = '#00BA38', na.value = NA) +
+  geom_sf(data = filter(wimas_zoom,
+                        year == 2024,
+                        use %in% c('IRR', 'MUN', 'IND')),
+          aes(color = use, size = amt)) +
+  scale_color_manual(limits = c('IRR', 'MUN', 'IND'), values = c('#00BA38', 'red', 'brown'), na.value = NA) +
   theme(axis.text = element_blank())
 
 

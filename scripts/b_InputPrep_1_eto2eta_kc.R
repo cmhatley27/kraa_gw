@@ -19,11 +19,15 @@ kc <- et_comb %>%
   group_by(well, radius, month) %>%
   summarise(kc = mean(kc, na.rm = T))
 
+# ggplot(subset(kc, radius == 2), aes(x = month, y = kc, color = well)) +
+#   geom_line()
+
 eta_kc <- left_join(eto, kc) %>%
   mutate(eta = eto*kc) %>%
   select(well, radius, date, eta)
 
 if(save == T) write_csv(eta_kc, 'data/climate/gridmet/eta_kc.csv')
+
 
 # apply to projections ----------------------------------------------------
 proj_dirs <- list.dirs('data/climate/maca', recursive = F)

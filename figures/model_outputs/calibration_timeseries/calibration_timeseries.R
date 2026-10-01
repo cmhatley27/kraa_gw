@@ -4,10 +4,10 @@ source('scripts/functions/utilities.R')
 source('scripts/functions/theme.R')
 
 well_sel <- 'rl02'
-model_name <- 'warmup_mean_center'
+model_name <- 'flex_lump4'
 metric_sel <- 'kge'
 
-save <- T
+save <- F
 
 model_dir <- paste0('data/models/',well_sel,'/',model_name,'/')
 input_dir <- paste0(model_dir,'in/')
@@ -31,12 +31,15 @@ rch_tf <- read_csv(tail(tf_files[str_detect(tf_files, 'rch_pulse')], 1)) %>%
 irr_tf <- read_csv(tail(tf_files[str_detect(tf_files, 'irr_pulse')], 1)) %>%
   rename(days = 1)
 
+param_files <- list.files(paste0(output_dir,'params/'), full.names = T)
+params <- read_csv(param_files[length(param_files)]) %>%
+  select(param = 1, value = optimal)
+
 perf_files <- list.files(paste0(output_dir,'metrics/'), full.names = T)
-train_perf <- lapply(perf_files, read_csv) %>%
-  list_rbind(.) %>%
+train_perf <- read_csv(perf_files[length(perf_files)]) %>%
   mutate(metric = tolower(metric),
          set = 'train') %>%
-  select(!model_name)
+  select(metric, value, set)
 
 test_files <- list.files(paste0(output_dir,'test_series/'), full.names = T)
 test_perf <- lapply(test_files[1:(length(test_files)-1)], read_csv) %>%
@@ -44,47 +47,47 @@ test_perf <- lapply(test_files[1:(length(test_files)-1)], read_csv) %>%
   rename(date = 1) %>%
   select(date, sim = Simulation, model_name, train_set) %>%
   left_join(select(ts, date, obs_cal)) %>%
-  group_by(train_set) %>%
   summarise(kge = kge(sim, obs_cal),
             r2 = r2(sim, obs_cal),
             rmse = rmse(sim, obs_cal)) %>%
-  pivot_longer(!train_set, names_to = 'metric', values_to = 'value') %>%
+  pivot_longer(everything(), names_to = 'metric', values_to = 'value') %>%
   mutate(set = 'test') %>%
-  select(metric, value, train_set, set)
+  select(metric, value, set)
 perf <- rbind(train_perf, test_perf)
 
 # output timeseries -------------------------------------------------------
 ts_rearrange <- arrange(ts, !is.na(obs_cal)) #rearrange output time series so that calibrated points plot on top of uncalibrated points
 sim_obs <- ggplot(ts_rearrange, aes(x = date)) +
+  geom_hline(yintercept = params$value[params$param == 'constant_d'], linetype = 'dashed', alpha = 0.5) +
   geom_point(aes(y = obs_all, color = !is.na(obs_cal))) +
   scale_color_manual(limits = c(F,T), values = c('grey80', 'black'), guide = 'none') +
   geom_line(aes(y = sim), color = 'red') +
   ylab('Groundwater Level [m]') +
   xlab(NULL)
-# sim_obs
+sim_obs
 
 rch <- ggplot(ts, aes(x = date, y = rch)) +
-  geom_line() +
-  ylab('irr Contribution [m]') +
+  geom_line(color = 'blue') +
+  ylab('Recharge Contribution [m]') +
   xlab(NULL)
-# rch
+rch
 
 irr <- ggplot(ts, aes(x = date, y = irr)) +
-  geom_line() +
+  geom_line(color = 'forestgreen') +
   ylab('Irrigation Contribution [m]') +
   xlab(NULL)
-# irr
+irr
 
 # transfer functions ------------------------------------------------------
 rch_half <- median(rch_tf$days[round(rch_tf$recharge, 4) == round(max(rch_tf$recharge)/2, 4)])
-rch_pulse <- ggplot(rch_tf, aes(x = days, y = recharge)) +
+rch_pulse <- ggplot(rch_tf, aes(x = days, y = recharge*1000)) +
   geom_line() +
   annotate('segment', y = 0, yend = rch_tf$recharge[rch_tf$days == rch_half], x = rch_half,
            linetype = 'dashed') +
   xlim(c(0,365*3)) +
   xlab('Days') +
-  ylab('Recharge Contribution [m]')
-# rch_pulse
+  ylab('Rch. Impact [mm]') 
+rch_pulse
 
 rch_integral <- ggplot(rch_tf, aes(x = days, y = cumsum(recharge))) +
  geom_line() +
@@ -97,14 +100,15 @@ rch_integral <- ggplot(rch_tf, aes(x = days, y = cumsum(recharge))) +
 
 
 irr_half <- median(irr_tf$days[round(irr_tf$irr, 4) == round(min(irr_tf$irr)/2, 4)])
-irr_pulse <- ggplot(irr_tf, aes(x = days, y = irr)) +
+irr_pulse <- ggplot(irr_tf, aes(x = days, y = irr*1000)) +
   geom_line() +
   annotate('segment', y = 0, yend = irr_tf$irr[irr_tf$days == irr_half], x = irr_half,
            linetype = 'dashed') +
   xlim(c(0,365*3)) +
   xlab('Days') +
   ylab('Irrigation Contribution [m]')
-# irr_pulse
+irr_pulse
+
 
 irr_integral <- ggplot(irr_tf, aes(x = days, y = cumsum(irr))) +
   geom_line() +
@@ -118,11 +122,12 @@ irr_integral <- ggplot(irr_tf, aes(x = days, y = cumsum(irr))) +
 
 # model performance -----------------------------------------------------
 perf_plot <- ggplot(subset(perf, metric == metric_sel), 
-                    aes(x = value, y = factor(train_set, levels = c(5,4,3,2,1,6)), fill = set)) +
-  geom_col(position = position_dodge2(), color = 'black') +
-  scale_y_discrete(name = 'Cross-Val. Fold', labels = c('5','4','3','2','1','All')) +
-  scale_fill_discrete(name = NULL, 
-                    limits = c('train', 'test'), labels = c('Train', 'Test')) +
+                    aes(x = value, y = set, fill = set)) +
+  geom_col(color = 'black') +
+  scale_y_discrete(name = NULL,
+                   limits = c('test', 'train'), labels = c('Test', 'Train')) +
+  scale_fill_discrete(name = NULL, guide = NULL,
+                      limits = c('train', 'test'), labels = c('Train', 'Test')) +
   scale_x_continuous(name = toupper(metric_sel), limits = c(0,1))
 # perf_plot
 
@@ -137,5 +142,7 @@ CCCCGH
 '
 sim_obs + rch + irr + perf_plot + rch_pulse + rch_integral + irr_pulse + irr_integral +
   plot_layout(design = layout)
-ggsave(paste0('figures/model_outputs/calibration_timeseries/',well_sel,'_',model_name,'.png'),
-       height = 7, width = 12.5)
+if(save == T){
+  ggsave(paste0('figures/model_outputs/calibration_timeseries/',well_sel,'_',model_name,'.png'),
+         height = 7, width = 12.5)
+}

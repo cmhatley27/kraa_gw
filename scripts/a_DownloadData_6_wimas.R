@@ -51,16 +51,29 @@ well_info <- read_csv('data/wells/well_info.csv') %>%
 
 radii <- seq(0.5, 8, by = 0.5)
 
-pumping_totals <- tibble()
+lumped_totals <- tibble()
+ind_totals <- tibble()
 for(w in 1:nrow(well_info)){
   well_sel <- well_info$well[w]
   wimas_dist <- wimas %>%
-    mutate(dist = st_distance(., well_info[well_info$well == well_sel,])[,1])
+    mutate(dist = st_distance(., well_info[well_info$well == well_sel,])[,1],
+           pdiv_id = as.character(pdiv_id))
+  
+  max_radius <- radii[length(radii)]
+  units(max_radius) <- 'km'
+  
+  wimas_ind <- filter(wimas_dist, dist <= max_radius) %>%
+    st_drop_geometry() %>%
+    filter(use %in% c('IRR','MUN','IND')) %>%
+    mutate(well = well_sel,
+           dist = as.numeric(dist)) %>%
+    select(well, pdiv_id, dist, use, year, amt)
+  ind_totals <- rbind(ind_totals, wimas_ind)
   
   for(r in 1:length(radii)){
     radius <- radii[r]
     units(radius) <- 'km'
-    
+
     wimas_fil <- filter(wimas_dist, dist <= radius)
     wimas_sum <- wimas_fil %>%
       filter(use %in% c('IRR','MUN','IND')) %>%
@@ -71,11 +84,14 @@ for(w in 1:nrow(well_info)){
              well = well_sel) %>%
       select(well, radius, use, year, amt, mm) %>%
       st_drop_geometry(.)
-    
+    lumped_totals <- rbind(lumped_totals, wimas_sum)
+
     print(paste0('batch ',(w-1)*length(radii) + r,'/',nrow(well_info)*length(radii),' done!!!'))
-    
-    pumping_totals <- rbind(pumping_totals, wimas_sum)
   }
 }
+write_csv(lumped_totals, './data/pumping/wimas/annual_lumped.csv')
+write_csv(ind_totals, './data/pumping/wimas/annual_ind.csv')
 
-write_csv(pumping_totals, './data/pumping/wimas/annual.csv')
+
+asdf <- read_csv('data/pumping/wimas/annual_lumped.csv') %>%
+  filter(well == 'dg01' & use == 'IRR' & year >= 1981)

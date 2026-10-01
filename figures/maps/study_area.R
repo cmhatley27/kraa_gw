@@ -4,6 +4,7 @@ library(terra)
 library(tidyterra)
 library(sf)
 library(ggspatial)
+library(ggnewscale)
 source(file.path('scripts','functions','theme.R'))
 
 kraa_boundary <- read_sf(file.path('data','shapefiles','kraa','kaw_valley_dtf.shp'))[1,] %>%
@@ -37,6 +38,10 @@ lulc_crop <- lulc %>%
   crop(., eksrb_boundary, mask = TRUE)
 rm(lulc)
 
+writeRaster(lulc_crop, 'data/land_use/lulc_kraa.tif')
+tab <- coltab(lulc_crop)[[1]]
+write_csv(tab, 'data/land_use/lulc_coltab.csv')
+
 ggplot() +
   geom_spatraster(data = lulc_crop) +
   geom_sf(data = kraa_boundary, fill = NA, color = 'black', linewidth = 1) +
@@ -45,6 +50,9 @@ ggplot() +
 # ggsave(file.path('figures','study_area','lulc.png'), height = 8, width = 12, units = 'in')
 
 # recode land use ---------------------------------------------------------
+lulc_crop <- rast('data/land_use/lulc_kraa.tif')
+lulc_coltab <- read.csv('data/land_use/lulc_coltab.csv')
+coltab(lulc_crop) <- lulc_coltab
 
 #change pasture to same code as grassland
 tab <- coltab(lulc_crop)[[1]]
@@ -54,17 +62,22 @@ tab_recode[82,2:4] <- tab[72,2:4]
 lulc_crop_recode <- lulc_crop
 coltab(lulc_crop_recode) <- tab_recode
 
+wells_sel <- wells$well#c('rl02', 'wb01', 'sn01', 'jf01', 'dg01')
+wells$well <- factor(wells$well, levels = wells_sel)
+
 ggplot() +
   geom_spatraster(data = lulc_crop_recode) +
   geom_sf(data = eksrb_boundary, fill = NA, color = 'black', linewidth = 1) +
   geom_sf(data = kraa_boundary, fill = NA, color = 'black', linewidth = 1, linetype = 'dashed') +
-  geom_sf(data = wells, shape = 22, color = 'black', fill = 'red', size = 4) +
-  geom_sf(data = prev_wells, shape = 23, color = 'black', fill = 'blue', size = 3) +
+  # geom_sf(data = prev_wells, shape = 23, color = 'black', fill = 'blue', size = 3) +
   scale_fill_coltab(lulc_crop_recode, guide = 'none') +
+  new_scale_fill() +
+  geom_sf(data = subset(wells, well %in% wells_sel), aes(fill = well), shape = 22, color = 'black', size = 4) +
+  scale_fill_discrete(guide = 'none') +
   theme_void()
   
 
-ggsave(file.path('figures','maps','lulc_prevwells.png'), height = 6, width = 8, units = 'in')
+ggsave(file.path('figures','maps','lulc_5wells.png'), height = 6, width = 8, units = 'in')
 
 # Extent ------------------------------------------------------------------
 states <- vect(file.path('data','shapefiles','states','States_shapefile.shp')) %>%

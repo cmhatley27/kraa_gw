@@ -1,7 +1,7 @@
 # data --------------------------------------------------------------------
 library(tidyverse)
 riv_info <- read_csv('data/river/gages/gage_info.csv')
-gage_sel <- 'Lecompton'
+gage_sel <- 'Topeka'
 
 # go to: https://waterwatch.usgs.gov/?m=mkrc&sno=07050500
 # and enter gage id for selected gage to get an image of the rating curve.
@@ -18,7 +18,9 @@ riv <- read_csv(paste0('data/river/gages/clean/',gage_sel,'.csv')) %>%
 
 #discharge value in cfs where the rating curve breakpoint occurs. Before this point
 #the relationship should be square root, after this it might be more linear
-curve_bp <- 140000
+curve_bp <- 95000
+ # 140000 for Lecompton
+ # 95000 for Wamego
 
 # select data for rating curve --------------------------------------------
 ggplot(subset(riv, year(date) %in% 1980:2024), aes(x = date)) +
@@ -26,10 +28,10 @@ ggplot(subset(riv, year(date) %in% 1980:2024), aes(x = date)) +
   geom_line(aes(y = stage), color = 'red')
 
 #select year before which we interpolate stages
-interp_year <- 1990
+interp_year <- 1995
 
 #select year to use for rating curve
-years_sel <- 1993
+years_sel <- 1995
 
 curve_dat <- filter(riv, year(date) %in% years_sel) %>%
   filter(!is.na(stage)) %>%

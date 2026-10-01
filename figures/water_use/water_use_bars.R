@@ -3,7 +3,7 @@ library(sf)
 source('scripts/functions/Theme+Settings.R')
 
 well_info <- read_csv(file.path('data','wells','well_info.csv')) %>%
-  st_as_sf(., coords = c('long','lat'), crs = 'epsg:4269') 
+  st_as_sf(., coords = c('lon','lat'), crs = 'epsg:4269') 
 
 wimas <- read_csv(file.path('data','WIMAS','ks_water_use_1990_2022.csv')) %>%
   st_as_sf(., coords = c('long_nad83','lat_nad83'), crs = 'epsg:4269') 

@@ -4,8 +4,8 @@ source('scripts/functions/utilities.R')
 source('scripts/functions/theme.R')
 source('scripts/functions/performance_metrics.R')
 
-well_sel <- 'rl02'
-model_name <- c('base', 'warmup', 'mean_center', 'step', 'warmup_mean_center', 'warmup_step')
+well_sel <- 'jf01'
+model_name <- c('flex', 'flex_ind')
 
 model_dir <- paste0('data/models/',well_sel,'/',model_name,'/')
 input_dir <- paste0(model_dir,'in/')
@@ -22,7 +22,9 @@ full_cal <- eval_periods+1
 # compare ts --------------------------------------------------------------
 obs <- tibble()
 for(i in 1:length(model_name)){
-  obs_i <- read_csv(paste0(input_dir[i],'gwl.csv')) %>% rename(obs = gwl) %>%
+  obs_i <- read_csv(paste0(input_dir[i],'gwl.csv')) %>% 
+    select(!well) %>%
+    rename(obs = gwl) %>%
     mutate(model_name = model_name[i])
   obs <- rbind(obs,obs_i)
 }
@@ -55,14 +57,14 @@ ts <- rbind(train, test) %>%
   mutate(period = factor(period, levels = c('train', 'test'))) %>%
   left_join(obs)
 
-ggplot(subset(ts, train_set != full_cal), aes(x = date, y = sim, color = period)) +
-  geom_point(data = subset(ts, train_set != full_cal), aes(x = date, y = obs), inherit.aes = F) +
-  geom_line() +
-  facet_wrap(vars(model_name, train_set), ncol = eval_periods, scales = 'free_y') +
-  xlab(NULL) +
-  ylab('gwl [m]') +
-  scale_color_manual(limits = c('train', 'test'), values = c('#F8766D', '#619CFF')) +
-  theme(legend.position = 'bottom')
+# ggplot(subset(ts, train_set != full_cal), aes(x = date, y = sim, color = period)) +
+#   geom_point(data = subset(ts, train_set != full_cal), aes(x = date, y = obs), inherit.aes = F) +
+#   geom_line() +
+#   facet_wrap(vars(model_name, train_set), ncol = eval_periods, scales = 'free_y') +
+#   xlab(NULL) +
+#   ylab('gwl [m]') +
+#   scale_color_manual(limits = c('train', 'test'), values = c('#F8766D', '#619CFF')) +
+#   theme(legend.position = 'bottom')
 
 # compare fit metrics -----------------------------------------------------
 bm <- ts %>%
@@ -83,7 +85,7 @@ metrics <- ts_bm %>%
   pivot_longer(c(r2, kge, rmse), names_to = 'metric', values_to = 'value') %>%
   filter(!(metric %in% c('kge', 'r2') & period == 'bm'))
 
-metric_sel = 'rmse'
+metric_sel = 'kge'
 ggplot(subset(metrics, metric == metric_sel & train_set != full_cal), 
        aes(x = period, color = factor(train_set), y = value)) + 
   # geom_hline(data = subset(metrics, metric == metric_sel & train_set == full_cal),
@@ -196,7 +198,7 @@ ts <- lapply(train_files, read_csv, col_types = cols(model_name = 'c')) %>%
 
 ts_long <- pivot_longer(ts, c(sim, rch, irr), names_to = 'stress', values_to = 'val') %>%
   mutate(stress = factor(stress, levels = c('sim', 'rch', 'irr')))
-ggplot(subset(ts_long, model_name %in% c('base', 'step', 'warmup_step')), aes(x = date, y = val, color = model_name)) +
+ggplot(subset(ts_long), aes(x = date, y = val, color = model_name)) +
   geom_line() +
   facet_wrap(vars(stress), scales = 'free_y', ncol = 1)
 
@@ -249,6 +251,7 @@ rch_stage_comp <- rbind(rch_pulses, stage_pulses) %>%
   filter(train_set == full_cal)
 ggplot(rch_stage_comp, aes(x = days, y = val, color = model_name, linetype = stress)) +
   geom_line() +
+  geom_vline(xintercept = c(365, 365*2, 365*3), lty = 'dashed') +
   ylim(c(0,0.01)) +
   xlim(c(0,3000))
   

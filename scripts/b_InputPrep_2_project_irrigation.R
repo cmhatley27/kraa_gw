@@ -1,7 +1,7 @@
 library(tidyverse)
 
 # establish historical irrigation relationships ---------------------------
-hist_pumping <- read_csv('data/pumping/wimas/annual.csv') %>%
+hist_pumping <- read_csv('data/pumping/wimas/annual_lumped.csv') %>%
   filter(use == 'IRR', year >= 1981)
 
 #Select the climate radius for establishing irrigation-climate relationships.
@@ -16,7 +16,7 @@ hist_climate <- left_join(hist_precip, hist_eta) %>%
   left_join(hist_eto) %>%
   filter(radius == climate_radius) %>%
   # filter(month(date) %in% 4:9) %>%
-  mutate(eta_bal = eta-precip,
+  mutate(eta_bal = precip-eta,
          eto_bal = eto-precip,
          et_dif = eto - eta) %>%
   group_by(well, year = year(date)) %>%
@@ -30,10 +30,13 @@ hist_lms <- hist %>%
             r2 = summary(lm(amt~eta_bal))$r.squared)
 summary(hist_lms$r2[hist_lms$radius == 4])
 
-ggplot(subset(hist, well == 'dg01' & radius == 4), aes(x = eta_bal, y = amt)) +
-  geom_smooth(method = 'lm', se = F) +
+ggplot(subset(hist, well == 'rl02' & radius == 4), aes(x = eta_bal, y = amt)) +
+  geom_smooth(method = 'lm', se = F, color = 'black', lty = 'dashed') +
   geom_point() +
-  facet_wrap(vars(radius), scales = 'free')
+  facet_wrap(vars(radius), scales = 'free') +
+  xlab('Water Balance (P-ET) [mm]') +
+  scale_x_continuous(breaks = seq(-300,600,by=300)) +
+  ylab('Irrigation [acre-ft]') 
 
 # apply to climate projections --------------------------------------------
 proj_dirs <- list.dirs('data/climate/maca', recursive = F)

@@ -3,6 +3,9 @@ qsave <- function(height = 5, width = 6){
   return(ggsave('./figures/temp.png', height = height, width = width, units = 'in'))
 }
 
+#negate %in%
+`%nin%` <- negate(`%in%`)
+
 # extract spatial means of a raster in radii around points
 radial_means <- function(x, y, r, val_name){
   dat_radial_mean_all <- tibble()
@@ -45,3 +48,66 @@ gcm_lookup <- function(x){
   )
   return(names(gcm_names)[gcm_names == x])
 }
+
+#KGE
+kge <- function(x,y, modified = T){
+  r = cor(x,y,use = 'pairwise.complete')
+  ux = mean(x, na.rm = T)
+  uy = mean(y, na.rm = T)
+  sx = sqrt(var(x, na.rm = T))
+  sy = sqrt(var(y, na.rm = T))
+  
+  b = uy/ux
+  g = sy/sx
+  if(modified == T){g = (sy/uy)/(sx/ux)}
+  
+  t1 = (r-1)^2
+  t2 = (b-1)^2
+  t3 = (g-1)^2
+  kge = 1-sqrt(t1+t2+t3)
+  return(kge)
+}
+
+#R2
+r2 <- function(pred, obs){
+  ssr <- sum((obs-pred)^2, na.rm = T)
+  obs_mean <- mean(obs, na.rm = T)
+  ssreg <- sum((pred-obs_mean)^2, na.rm = T)
+  sst <- sum((obs - obs_mean)^2, na.rm = T)
+  
+  r2 <- 1 - (ssr/sst)
+  # r2 <- ssreg/sst
+  return(r2)
+}
+
+#RMSE
+rmse <- function(pred, obs){
+  se <- (pred-obs)^2
+  rmse <- sqrt(mean(se, na.rm = T))
+  return(rmse)
+}
+
+#get default gg colors
+gg_color_hue <- function(n) {
+  hues = seq(15, 375, length = n + 1)
+  hcl(h = hues, l = 65, c = 100)[1:n]
+}
+
+theme_CMH <- function(...){
+  theme_bw(base_size = 8,
+           base_line_size = 0.25) +
+    theme(
+      legend.text = element_text(size = rel(0.9)),
+      axis.text = element_text(size = rel(0.9)),
+      plot.title=element_text(face="bold", size=rel(1)),
+      panel.grid=element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      plot.margin=unit(c(1,1,1,1), "mm"),
+      panel.background = element_rect(fill = fill_alpha('white',0)),
+      plot.background = element_rect(fill = fill_alpha('white',0), color = alpha('white',0)),
+      legend.background = element_rect(fill = fill_alpha('white',0), color = alpha('white',0)),
+      strip.background=element_blank()
+    )
+}
+theme_set(theme_CMH())

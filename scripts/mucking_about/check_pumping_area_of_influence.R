@@ -3,7 +3,7 @@ library(tidyverse)
 
 pumping_annual <- read_csv('./data/pumping/wimas/annual.csv')
 
-well_sel <- 'rl02'
+well_sel <- 'dg01'
 gwl <- read_csv(paste0('./data/wells/clean/daily/',well_sel,'.csv'))
 
 #aggregate gwl to annual mean

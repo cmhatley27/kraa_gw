@@ -2,7 +2,7 @@ library(tidyverse)
 source('scripts/functions/utilities.R')
 source('scripts/functions/theme.R')
 
-well_sel <- 'rl02'
+well_sel <- 'dg01'
 model_name <- 'warmup_step_proj'
 
 model_dir <- paste0('data/models/',well_sel,'/',model_name,'/')

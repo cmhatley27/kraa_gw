@@ -61,7 +61,7 @@ eto <- read_csv('./data/climate/gridmet/eto.csv') %>%
 
 et_comb <- left_join(eto, select(eta, !date))
 
-well_sel <- 'sn01'
+well_sel <- 'sn02'
 rad_sel <- 2
 
 et_fil <- filter(et_comb, well == well_sel & radius == rad_sel)
