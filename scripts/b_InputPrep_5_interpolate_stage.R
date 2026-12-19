@@ -1,7 +1,7 @@
 # data --------------------------------------------------------------------
 library(tidyverse)
 riv_info <- read_csv('data/river/gages/gage_info.csv')
-gage_sel <- 'Topeka'
+gage_sel <- 'Wamego'
 
 # go to: https://waterwatch.usgs.gov/?m=mkrc&sno=07050500
 # and enter gage id for selected gage to get an image of the rating curve.

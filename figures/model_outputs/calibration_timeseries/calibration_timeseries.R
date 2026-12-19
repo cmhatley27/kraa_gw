@@ -3,9 +3,9 @@ library(tidyverse)
 source('scripts/functions/utilities.R')
 source('scripts/functions/theme.R')
 
-well_sel <- 'rl02'
+well_sel <- 'dg01'
 model_name <- 'flex_lump4'
-metric_sel <- 'kge'
+metric_sel <- 'r2'
 
 save <- F
 
@@ -21,7 +21,8 @@ gwl <- read_csv(paste0(input_dir,'gwl.csv'))
 train_files <- list.files(paste0(output_dir,'train_series/'), full.names = T)
 ts <- read_csv(train_files[length(train_files)], col_types = cols(Head_Calibration = 'd')) %>%
   rename(date = 1) %>%
-  select(date, sim = Simulation, obs_cal = Head_Calibration, rch = recharge, irr, model_name) %>%
+  select(date, sim = Simulation, obs_cal = Head_Calibration, rch = recharge, irr, model_name,
+         ci_low, ci_high, pi_low, pi_high) %>%
   left_join(gwl) %>%
   rename(obs_all = gwl)
 
@@ -59,24 +60,31 @@ perf <- rbind(train_perf, test_perf)
 ts_rearrange <- arrange(ts, !is.na(obs_cal)) #rearrange output time series so that calibrated points plot on top of uncalibrated points
 sim_obs <- ggplot(ts_rearrange, aes(x = date)) +
   geom_hline(yintercept = params$value[params$param == 'constant_d'], linetype = 'dashed', alpha = 0.5) +
+  geom_ribbon(aes(ymin = pi_low, ymax = pi_high), fill = 'grey80') +
+  geom_ribbon(aes(ymin = ci_low, ymax = ci_high), fill = 'grey60') +
   geom_point(aes(y = obs_all, color = !is.na(obs_cal))) +
   scale_color_manual(limits = c(F,T), values = c('grey80', 'black'), guide = 'none') +
   geom_line(aes(y = sim), color = 'red') +
   ylab('Groundwater Level [m]') +
   xlab(NULL)
 sim_obs
+ggsave(paste0('figures/model_outputs/calibration_timeseries/full_cal/',well_sel,'_',model_name,'.png'),
+       plot = sim_obs, 
+       height = 2, width = 6, dpi = 1000)
+
 
 rch <- ggplot(ts, aes(x = date, y = rch)) +
   geom_line(color = 'blue') +
   ylab('Recharge Contribution [m]') +
   xlab(NULL)
-rch
+# rch
 
 irr <- ggplot(ts, aes(x = date, y = irr)) +
   geom_line(color = 'forestgreen') +
+  geom_smooth() +
   ylab('Irrigation Contribution [m]') +
   xlab(NULL)
-irr
+# irr
 
 # transfer functions ------------------------------------------------------
 rch_half <- median(rch_tf$days[round(rch_tf$recharge, 4) == round(max(rch_tf$recharge)/2, 4)])
@@ -87,7 +95,7 @@ rch_pulse <- ggplot(rch_tf, aes(x = days, y = recharge*1000)) +
   xlim(c(0,365*3)) +
   xlab('Days') +
   ylab('Rch. Impact [mm]') 
-rch_pulse
+# rch_pulse
 
 rch_integral <- ggplot(rch_tf, aes(x = days, y = cumsum(recharge))) +
  geom_line() +
@@ -107,7 +115,7 @@ irr_pulse <- ggplot(irr_tf, aes(x = days, y = irr*1000)) +
   xlim(c(0,365*3)) +
   xlab('Days') +
   ylab('Irrigation Contribution [m]')
-irr_pulse
+# irr_pulse
 
 
 irr_integral <- ggplot(irr_tf, aes(x = days, y = cumsum(irr))) +
@@ -130,7 +138,9 @@ perf_plot <- ggplot(subset(perf, metric == metric_sel),
                       limits = c('train', 'test'), labels = c('Train', 'Test')) +
   scale_x_continuous(name = toupper(metric_sel), limits = c(0,1))
 # perf_plot
-
+ggsave(paste0('figures/model_outputs/calibration_timeseries/perf/',well_sel,'_',model_name,'.png'),
+       plot = perf_plot, 
+       height = 2, width = 6, dpi = 1000)
 
 # combine -----------------------------------------------------------------
 library(patchwork)

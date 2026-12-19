@@ -1,4 +1,4 @@
-# %% Load libraries and gage info --------------------------------------------
+# Load libraries and gage info --------------------------------------------
 library(tidyverse)
 library(zoo)
 source('scripts/functions/utilities.R')
@@ -18,7 +18,7 @@ if(file.exists('./data/wells/prev_well_info.csv')){
   write_csv(site_info, './data/wells/prev_well_info.csv')
 }
 
-# %% Clean raw data ----------------------------------------------------------
+# Clean raw data ----------------------------------------------------------
 # No easy way to automate download of index well data from KGS site. Have to
 # manually go to each well's 'Continuous Measurements' page, change the date
 # range to the whole record, and hit 'Download to file' to get the raw .txt

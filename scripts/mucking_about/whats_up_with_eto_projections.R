@@ -1,5 +1,5 @@
 library(tidyverse)
-source('scripts/functions/theme.R')
+source('scripts/functions/utilities.R')
 
 hist_pet <- read_csv('data/climate/gridmet/pet.csv') %>%
   filter(radius == 2) %>%

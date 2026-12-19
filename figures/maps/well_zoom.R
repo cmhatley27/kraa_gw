@@ -23,7 +23,7 @@ wimas <- read_csv('data/pumping/wimas/wimas_clean.csv') %>%
 
 
 # map area around specific well -------------------------------------------
-well_sel <- 'dg01'
+well_sel <- 'wb01'
 well <- filter(wells, well == well_sel)
 
 buffer_dist <- 4
@@ -45,7 +45,7 @@ ggplot() +
   geom_sf(data = well) +
   geom_sf(data = well_buffer, fill = NA, linetype = 'dashed', linewidth = 1) +
   geom_sf(data = filter(wimas_zoom,
-                        year == 2024,
+                        year == 2018,
                         use %in% c('IRR', 'MUN', 'IND')),
           aes(color = use, size = amt)) +
   scale_color_manual(limits = c('IRR', 'MUN', 'IND'), values = c('#00BA38', 'red', 'brown'), na.value = NA) +

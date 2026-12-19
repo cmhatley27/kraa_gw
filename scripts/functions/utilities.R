@@ -38,13 +38,37 @@ fillinator <- function(x, date_col = 'dateTime', step = '1 hour'){
   return(x_fill)
 }
 
+gcm_names <- c(
+  'bcc-csm1-1',
+  'CanESM2',
+  'GFDL-ESM2G', 
+  'GFDL-ESM2M', 
+  'HadGEM2-CC365', 
+  'HadGEM2-ES365', 
+  'inmcm4', 
+  'IPSL-CM5B-LR', 
+  'CCSM4',
+  'NorESM1-M', 
+  'bcc-csm1-1-m', 
+  'BNU-ESM', 
+  'MIROC5', 
+  'MIROC-ESM', 
+  'MIROC-ESM-CHEM', 
+  'MRI-CGCM3', 
+  'IPSL-CM5A-LR', 
+  'IPSL-CM5A-MR', 
+  'CNRM-CM5', 
+  'CSIRO-Mk3-6-0' 
+)
 gcm_lookup <- function(x){
   gcm_names <- c(
-    'CCSM4' = 'ccsm4', #NCAR
-    'CNRM-CM5' = 'cnrm', #france
-    'CanESM2' = 'canesm', #canada
-    'bcc-csm1-1' = 'bcc', #china
-    'GFDL-ESM2M' = 'gfdl' #NOAA
+    'CCSM4' = 'ccsm4', #NCAR - medium sensitivity
+    'CNRM-CM5' = 'cnrm', #france - medium sensitivity
+    'CanESM2' = 'canesm', #canada - high sensitivity
+    'bcc-csm1-1' = 'bcc', #china - low sensitivity
+    'GFDL-ESM2M' = 'gfdl', #NOAA - low sensitiity
+    'inmcm4' = 'inmcm', #russia - low sensitivity
+    'HadGEM2-ES365', #UK - high sensitivity
   )
   return(names(gcm_names)[gcm_names == x])
 }

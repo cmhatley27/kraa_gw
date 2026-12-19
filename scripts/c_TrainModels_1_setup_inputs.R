@@ -1,43 +1,52 @@
 library(tidyverse)
 
-wells <- c('rl01')
+# wells <- c(
+#   'rl01', 'rl02', 'wb01', 'pt02', 'pt01', 'wb02', 'sn01', 'sn02',
+#   'jf01', 'jf02', 'dg03', 'dg01', 'gems', 'dg02', 'lv01', 'wy01'
+# )
+wells <- c('rl02', 'wb01', 'sn01', 'dg01', 'jf01')
+# wells <- 'dg01'
+
 for(w in 1:length(wells)){
   well_sel <- wells[w]
   
   # choose settings and prep model folder
-  model_name <- 'flex_nopump'
+  model_name <- 'flex_irr_lump4'
   
   start_date <- ymd('1981-01-01')
-  end_date <- ymd('2024-12-31')
+  end_date <- ymd('2025-12-31')
   
   #recharge settings
-  rch_model <- 'flex' #linear or flex or pet or twos or flex_alpha
+  rch_model <- 'flex_irr' #linear or flex or pet or twos or flex_alpha or flex_if
   rch_function <- 'exponential' #exponential, gamma, or fourparam
   runoff <- NA #NA, linear, or nonlinear. only works with flex_alpha rch model
+  gw_uptake <- F #correct water balance error with gw uptake of unaccounted ET
+  et_source <- 'eta'
   climate_radius <- 2
   
   #pumping settings
-  pumping_source <- NA #wimas or NA
+  pumping_source <- 'wimas' #wimas or NA
   pumping_radius <- 4
   pumping_ag <- 'lumped' #lumped or ind
-  pumping_disag <- 'even'
+  pumping_disag <- 'even' #even or dist
+  pumping_unit <- 'mm' #af or mm
   
   #river stage settings
   river_gage <- NA #NA for no river stage, anything else to include stage
   if(!is.na(river_gage)){
   river_gage <- case_when(
-    well_sel %in% c('rl02', 'wb01', 'sn01', 'sn02') ~ 'Wamego',
-    well_sel %in% c('jf01', 'dg01', 'dg02') ~ 'Lecompton')
+    well_sel %in% c('rl01', 'rl02', 'wb01', 'pt02', 'pt01', 'wb02', 'sn01', 'sn02') ~ 'Wamego',
+    well_sel %in% c('jf01', 'jf02', 'dg03', 'dg01', 'gems', 'dg02', 'lv01', 'wy01') ~ 'Lecompton')
   }
 
   
   #projection settings
   projections <- F
-  pumping_scenario <- 'lm'
+  pumping_scenario <- 'exp'
   
   #misc settings
   warmup <- T #include 3 year warmup period prior to calibration?
-  period_correction <- 'step' #none, mean_center, or step
+  period_correction <- 'none' #none, mean_center, or step
   eval_method <- 'blocked_cv' #sliding_window, growing_window, blocked_cv, or none
   return_flows <- F #model irrigation application as additional 'precip'
   
@@ -53,10 +62,11 @@ for(w in 1:length(wells)){
   output_test_dir <- paste0(output_dir,'test_series/')
   output_tf_dir <- paste0(output_dir,'transfer_functions/')
   output_proj_dir <- paste0(output_dir,'projections/')
+  output_hist_proj_dir <- paste0(output_dir,'hist_projections/')
   dirs = list(model_dir, input_dir, output_dir, 
               output_metrics_dir, output_noise_acf_dir, output_params_dir, 
               output_train_dir, output_test_dir, output_tf_dir,
-              output_proj_dir)
+              output_proj_dir, output_hist_proj_dir)
   for(i in 1:length(dirs)){
     dir = dirs[[i]]
     if(!dir.exists(dir)) dir.create(dir, recursive = T)
@@ -64,17 +74,17 @@ for(w in 1:length(wells)){
   
   #save settings as csv
   input_settings <- tibble(setting = c('well', 'model_name', 'start_date', 'end_date', 'warmup', 'eval_method',
-                                       'rch_model', 'rch_function', 'runoff',
+                                       'rch_model', 'rch_function', 'runoff', 'gw_uptake', 'et_source',
                                        'climate_radius', 
                                        'period_correction',
-                                       'pumping_source', 'pumping_radius', 'pumping_ag', 'pumping_disag',
+                                       'pumping_source', 'pumping_radius', 'pumping_ag', 'pumping_disag', 'pumping_unit',
                                        'river_gage',
                                        'projections', 'pumping_scenario'),
                            value = c(well_sel, model_name, start_date, end_date, warmup, eval_method,
-                                     rch_model, rch_function, runoff,
+                                     rch_model, rch_function, runoff, gw_uptake, et_source,
                                      climate_radius, 
                                      period_correction,
-                                     pumping_source, pumping_radius, pumping_ag, pumping_disag,
+                                     pumping_source, pumping_radius, pumping_ag, pumping_disag, pumping_unit,
                                      river_gage,
                                      projections, pumping_scenario))
   write_csv(input_settings, paste0(model_dir, 'input_settings.csv'))
@@ -96,18 +106,31 @@ for(w in 1:length(wells)){
     filter(date >= start_date & date <= end_date)
   write_csv(precip, paste0(input_dir, 'precip.csv')) 
   
-  et <- read_csv('data/climate/gridmet/eta_kc.csv') %>%
-    filter(well == well_sel & radius == climate_radius) %>%
-    select(date, et = eta, well) %>%
-    mutate(model_name = model_name) %>%
-    filter(date >= start_date & date <= end_date)
+  if(et_source == 'eto'){
+    et <- read_csv('data/climate/gridmet/eto.csv') %>%
+      filter(well == well_sel & radius == climate_radius) %>%
+      select(date, et = eto, well) %>%
+      mutate(model_name = model_name) %>%
+      filter(date >= start_date & date <= end_date)
+  } else {
+    et <- read_csv('data/climate/gridmet/eta_kc.csv') %>%
+      filter(well == well_sel & radius == climate_radius) %>%
+      select(date, et = eta, well) %>%
+      mutate(model_name = model_name) %>%
+      filter(date >= start_date & date <= end_date)
+  }
   write_csv(et, paste0(input_dir, 'et.csv')) 
   
   pump <- read_csv(paste0('data/pumping/wimas/daily_',pumping_disag,'_lumped.csv')) %>%
     filter(well == well_sel & radius == pumping_radius) %>%
-    select(date, pump = amt, well) %>%
     mutate(model_name = model_name) %>%
     filter(date >= start_date & date <= end_date)
+  if(pumping_unit == 'mm'){
+    pump$pump <- pump$mm
+  } else {
+    pump$pump <- pump$amt}
+  pump <- select(pump, date, pump, well, model_name)
+ 
   write_csv(pump, paste0(input_dir, 'pump.csv')) 
   
   if(pumping_ag == 'ind'){
@@ -131,8 +154,10 @@ for(w in 1:length(wells)){
   }
   
   if(return_flows == T){
+    # r=climate_radius
+    # conv_factor <- 1233.48/(pi*((1000*r)^2))*1000
     pump_mm <- pump %>%
-      mutate(mm = pump*.155)#convert acre-feet to mm
+      mutate(mm = pump)#convert acre-feet to mm
     precip_returns <- precip %>%
       mutate(precip = precip+pump_mm$mm)
     write_csv(precip_returns, paste0(input_dir, 'precip.csv')) 
@@ -227,30 +252,53 @@ for(w in 1:length(wells)){
       
       input_proj_dir <- paste0(input_dir,'projections/',climate_scenario,'/')
       if(!dir.exists(input_proj_dir)) dir.create(input_proj_dir, recursive = T)
+      hist_input_proj_dir <- paste0(input_proj_dir,'hist/')
+      if(!dir.exists(hist_input_proj_dir)) dir.create(hist_input_proj_dir, recursive = T)
       
       proj_precip <- read_csv(paste0(proj_dir,'/precip.csv')) %>%
         filter(well == well_sel & radius == climate_radius) %>%
         select(date, precip, well) %>%
-        mutate(model_name = model_name) %>%
-        filter(date > end_date)
-      proj_precip <- rbind(precip, proj_precip)
+        mutate(model_name = model_name)
+      
+      hist_proj_precip <- filter(proj_precip, date <= end_date)
+      write_csv(hist_proj_precip, paste0(hist_input_proj_dir, 'precip.csv'))
+      
+      proj_precip <- rbind(precip, filter(proj_precip, date > end_date))
       write_csv(proj_precip, paste0(input_proj_dir, 'precip.csv')) 
       
-      proj_et <- read_csv(paste0(proj_dir,'/eta_kc.csv')) %>%
-        filter(well == well_sel & radius == climate_radius) %>%
-        select(date, et = eta, well) %>%
-        mutate(model_name = model_name) %>%
-        filter(date > end_date)
-      proj_et <- rbind(et, proj_et)
+      if(et_source == 'eto'){
+        proj_et <- read_csv(paste0(proj_dir,'/eto.csv')) %>%
+          filter(well == well_sel & radius == climate_radius) %>%
+          select(date, et = eto, well) %>%
+          mutate(model_name = model_name)
+      } else{
+        proj_et <- read_csv(paste0(proj_dir,'/eta_kc.csv')) %>%
+          filter(well == well_sel & radius == climate_radius) %>%
+          select(date, et = eta, well) %>%
+          mutate(model_name = model_name)
+      }
+      
+      hist_proj_et <- filter(proj_et, date <= end_date)
+      write_csv(hist_proj_et, paste0(hist_input_proj_dir, 'et.csv'))
+      
+      proj_et <- rbind(et, filter(proj_et, date > end_date))
       write_csv(proj_et, paste0(input_proj_dir, 'et.csv')) 
       
       proj_pump <- read_csv(paste0('data/pumping/projections/',climate_scenario,
                                    '/daily_',pumping_disag,'_',pumping_scenario,'.csv')) %>%
-        filter(well == well_sel & radius == pumping_radius) %>%
-        select(date, pump = amt, well) %>%
-        mutate(model_name = model_name) %>%
-        filter(date > end_date)
-      proj_pump <- rbind(pump, proj_pump)
+        filter(well == well_sel & radius == pumping_radius)
+      if(pumping_unit == 'mm'){
+        proj_pump$pump <- proj_pump$mm
+      } else {
+        proj_pump$pump <- proj_pump$amt}
+      proj_pump <- proj_pump %>%
+        select(date, pump, well) %>%
+        mutate(model_name = model_name)
+      
+      hist_proj_pump <- filter(proj_pump, date <= end_date)
+      write_csv(hist_proj_pump, paste0(hist_input_proj_dir, 'pump.csv'))
+      
+      proj_pump <- rbind(pump, filter(proj_pump, date > end_date))
       write_csv(proj_pump, paste0(input_proj_dir, 'pump.csv'))
     }
   }

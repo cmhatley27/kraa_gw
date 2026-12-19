@@ -6,8 +6,8 @@ source('scripts/functions/theme.R')
 # select model outputs ----------------------------------------------------
 #look at how model parameters for recharge model can vary (srmax, ks, gamma)
 
-well_sel <- 'rl02'
-model_name <- c('flex_exp')
+well_sel <- 'dg01'
+model_name <- c('flex_lump4')
 
 model_dir <- paste0('data/models/',well_sel,'/',model_name,'/')
 input_dir <- paste0(model_dir,'in/')

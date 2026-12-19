@@ -1,53 +1,35 @@
 # data --------------------------------------------------------------------
 library(tidyverse)
 
-pumping_annual <- read_csv('./data/pumping/wimas/annual.csv')
+pumping <- read_csv('./data/pumping/wimas/annual_lumped.csv') %>%
+  filter(use == 'IRR', year >= 1984)
 
-well_sel <- 'dg01'
-gwl <- read_csv(paste0('./data/wells/clean/daily/',well_sel,'.csv'))
+wells_sel <- c('rl02', 'wb01', 'sn01', 'sn02', 'dg01')
+model_name <- 'flex_lump4'
 
-#aggregate gwl to annual mean
-gwl_annual <- gwl %>%
-  group_by(year = year(date)) %>%
-  summarise(gwl = mean(gwl, na.rm = T))
-
-#get total pumping per year around selected well for each major use
-pumping_well <- pumping_annual %>%
-  filter(well == well_sel)
+gwl <- read_csv(paste0('data/models/',wells_sel,'/',model_name,'/out/train_series/full_cal.csv')) %>%
+  rename(date = 1, obs = 2) %>%
+  mutate(obs = obs - step) %>%
+  group_by(well, year = year(date)) %>%
+  summarise(gwl = mean(obs, na.rm = T))
 
 
-# pumping by use through time ---------------------------------------------
-ggplot(subset(pumping_well, year >= 1981), aes(x = year, y = amt, fill = use)) +
-  geom_area(color = 'black') +
-  facet_wrap(vars(radius), scales = 'free_y')
+comp <- left_join(pumping, gwl) %>%
+  filter(well %in% wells_sel)
+
+ggplot(comp, aes(x = amt, y = gwl)) +
+  geom_point() +
+  facet_wrap(vars(well, radius), scales = 'free')
+
+cors <- comp %>%
+  group_by(well, radius) %>%
+  summarise(cor = cor(gwl, mm, use = 'pairwise.complete'))
+
+ggplot(cors, aes(x = radius, y = abs(cor), color = well)) +
+  geom_point() +
+  geom_line()
 
 
-# total IRR pumping by radius for select years --------------------------------
-years_sel <- c(1981, 1995, 2010, 2024)
-
-pumping_years <- filter(pumping_well, year %in% years_sel & use == 'IRR')
-
-ggplot(pumping_years, aes(x = radius, y = amt, color = factor(year))) +
-  geom_point() + geom_line()
-
-# IRR pumping correlations with gwl -------------------------------------------
-#join annual groundwater levels and pumping amounts
-#filter to period of interest. Pumping data only reliable >= 1981
-pumping_gwl <- filter(pumping_well, use %in% c('IRR')) %>%
-  left_join(gwl_annual) %>%
-  filter(year >= 1981)
-
-#plot gwl vs pumping amount for different radii for each use
-ggplot(pumping_gwl, aes(x = amt, y = gwl, color = use)) +
-  geom_point(color = 'green4') +
-  geom_smooth(method = 'lm', se = F, color = 'green3') +
-  facet_wrap(vars(radius), scale = 'free_x') +
-  labs(x = 'Annual Irrigation Pumping [acre-ft]', y = 'Mean Groundwater Level [m]')
-
-#calculate correlations
-cors <- filter(pumping_gwl) %>%
-  group_by(use, radius) %>%
-  summarise(cor = cor(gwl, amt, use = 'pairwise.complete'))
-cors
-ggplot(cors, aes(x = radius, y = cor)) +
-  geom_point() + geom_line()
+ggplot(comp, aes(x = year, y = amt, color = well)) +
+  geom_line() +
+  facet_wrap(vars(radius))

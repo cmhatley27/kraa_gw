@@ -19,8 +19,8 @@ kc <- et_comb %>%
   group_by(well, radius, month) %>%
   summarise(kc = mean(kc, na.rm = T))
 
-# ggplot(subset(kc, radius == 2), aes(x = month, y = kc, color = well)) +
-#   geom_line()
+ggplot(subset(kc, radius == 2), aes(x = month, y = kc, color = well)) +
+  geom_line()
 
 eta_kc <- left_join(eto, kc) %>%
   mutate(eta = eto*kc) %>%

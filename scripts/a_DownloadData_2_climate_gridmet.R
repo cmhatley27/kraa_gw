@@ -4,6 +4,7 @@ library(sf)
 library(terra)
 library(climateR)
 library(AOI)
+library(FAO56)
 source('scripts/functions/utilities.R')
 
 # download gridMET rasters ------------------------------------------------
@@ -19,14 +20,13 @@ bbox <- st_bbox(c(xmin = -96.90161, xmax = -94.49292,
 dat <- getGridMET(AOI = bbox,
                   varname = c('pr','tmmn','tmmx','vs','srad','pet'),
                   startDate = '1979-01-01',
-                  endDate = '2024-12-31')
+                  endDate = '1979-01-01')
 dat$precipitation_amount <- project(dat$precipitation_amount, 'epsg:4269')
 dat$daily_minimum_temperature <- project(dat$daily_minimum_temperature, 'epsg:4269')
 dat$daily_maximum_temperature <- project(dat$daily_maximum_temperature, 'epsg:4269')
 dat$daily_mean_wind_speed <- project(dat$daily_mean_wind_speed, 'epsg:4269')
 dat$daily_mean_shortwave_radiation_at_surface <- project(dat$daily_mean_shortwave_radiation_at_surface, 'epsg:4269')
 dat$daily_mean_reference_evapotranspiration_grass <- project(dat$daily_mean_reference_evapotranspiration_grass, 'epsg:4269')
-
 
 writeRaster(dat$precipitation_amount, './data/climate/gridmet/precip.tif', overwrite = T)
 writeRaster(dat$daily_minimum_temperature, './data/climate/gridmet/tmin.tif', overwrite = T)

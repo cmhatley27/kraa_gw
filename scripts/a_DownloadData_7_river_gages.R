@@ -8,7 +8,7 @@ gage_info <- read_csv('./data/river/gages/gage_info.csv')
 
 # Download and save raw data -------------------------------------------------------
 start_date <- date('1980-01-01')
-end_date <- date('2024-09-30')
+end_date <- date('2026-09-30')
 
 for(gage in 1:nrow(gage_info)){
   fp <- file.path('data','river','gages','raw',paste0(gage_info$location[gage],'.csv'))

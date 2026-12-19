@@ -62,7 +62,7 @@ tab_recode[82,2:4] <- tab[72,2:4]
 lulc_crop_recode <- lulc_crop
 coltab(lulc_crop_recode) <- tab_recode
 
-wells_sel <- wells$well#c('rl02', 'wb01', 'sn01', 'jf01', 'dg01')
+wells_sel <- c('rl02', 'wb01', 'sn01', 'dg01')
 wells$well <- factor(wells$well, levels = wells_sel)
 
 ggplot() +
@@ -72,12 +72,12 @@ ggplot() +
   # geom_sf(data = prev_wells, shape = 23, color = 'black', fill = 'blue', size = 3) +
   scale_fill_coltab(lulc_crop_recode, guide = 'none') +
   new_scale_fill() +
-  geom_sf(data = subset(wells, well %in% wells_sel), aes(fill = well), shape = 22, color = 'black', size = 4) +
+  geom_sf(data = subset(wells, well %in% wells_sel), fill = 'red', shape = 22, color = 'black', size = 6) +
   scale_fill_discrete(guide = 'none') +
   theme_void()
   
 
-ggsave(file.path('figures','maps','lulc_5wells.png'), height = 6, width = 8, units = 'in')
+ggsave(file.path('figures','maps','lulc_4wells.png'), height = 6, width = 8, units = 'in', dpi = 1000)
 
 # Extent ------------------------------------------------------------------
 states <- vect(file.path('data','shapefiles','states','States_shapefile.shp')) %>%

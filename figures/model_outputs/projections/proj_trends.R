@@ -1,196 +1,188 @@
+# data --------------------------------------------------------------------
 library(tidyverse)
 library(modifiedmk)
 source('scripts/functions/utilities.R')
 source('scripts/functions/theme.R')
 
-wells_sel <- c('rl02','wb01','sn01','jf01','dg01')
-model_name <- 'warmup_step_proj'
+wells_sel <- c('rl02','wb01','sn01','sn02','dg01')
+# wells_sel <- 'dg01'
+model_name <- c('flex_irr_lump4_bau', 'flex_irr_lump4_exp')
+files <- expand.grid(wells_sel, model_name)
 
-gcm_order <- c('bcc', 'gfdl', 'ccsm4', 'canesm', 'cnrm')
+# gcm_order <- c('bcc', 'gfdl', 'ccsm4', 'canesm', 'cnrm')
 
-sim_files <- list.files(paste0('data/models/',wells_sel,'/',model_name,'/out/projections/'), full.names = T)
+sim_files <- list.files(paste0('data/models/',files[,1],'/',files[,2],'/out/projections/'), full.names = T)
 dat <- read_csv(sim_files) %>%
-  select(date, sim = Simulation, rch = recharge, irr, step, well, scenario) %>%
+  select(date, sim = Simulation, rch = recharge, irr, step, well, model_name, scenario) %>%
   mutate(well = factor(well, levels = wells_sel),
          sim = sim-step)
 
-trends <- dat %>%
-  filter(year(date) >= 2025) %>%
-  group_by(well, scenario) %>%
-  summarise(coef = summary(lm(sim~date))$coefficients[2,1],
-            p = summary(lm(sim~date))$coefficients[2,4]) %>%
-  mutate(gcm = word(scenario, 1, sep = '_'),
-         rcp = word(scenario, 2, sep = '_'),
-         sig = ifelse(p <= 0.05, gcm,'zzz')) %>%
-  mutate(well = factor(toupper(well), levels = toupper(wells_sel)),
-         gcm = factor(gcm, levels = gcm_order))
-
-
-line_dat <- dat %>%
-  filter(well == 'rl02') %>%
-  mutate(gcm = word(scenario, 1, sep = '_'),
-         rcp = word(scenario, 2, sep = '_')) %>%
-  mutate(well = factor(well, levels = wells_sel),
-         gcm = factor(gcm, levels = gcm_order))
-#daily lines for a well
-ggplot(subset(line_dat, year(date) >= 1985), aes(x = date, y = sim, color = gcm)) +
-  geom_line() +
-  geom_line(data = subset(line_dat, year(date) %in% seq(1985,2024)), 
-            aes(x = date, y = sim), color = 'black') +
-  geom_smooth(data = subset(line_dat, year(date) >= 2025), method = 'lm', se = F, linetype = 'dashed') +
-  facet_grid(rows = vars(gcm), cols = vars(rcp))
-
-
-
 dat_annual <- dat %>%
-  group_by(well, scenario, year = year(date)) %>%
+  group_by(well, model_name, scenario, year = year(date)) %>%
   summarise(across(c(sim, rch, irr), mean)) %>%
   mutate(gcm = word(scenario, 1, sep = '_'),
          rcp = word(scenario, 2, sep = '_')) %>%
   mutate(well = factor(well, levels = wells_sel),
-         gcm = factor(gcm, levels = gcm_order))
+         gcm = factor(gcm))
 
-trends_annual <- dat_annual %>%
-  filter(year >= 2025) %>%
-  group_by(well, scenario) %>%
-  summarise(across(c(sim, rch, irr),
-                   list(
-                     coef = ~summary(lm(.x~year))$coefficients[2,1],
-                     p = ~summary(lm(.x~year))$coefficients[2,4],
-                     mk = ~mmkh(.x)['Tau'],
-                     mk_p = ~mmkh(.x)['new P-value']
-                   ))) %>%
-  ungroup(.) %>%
-  mutate(gcm = word(scenario, 1, sep = '_'),
-         rcp = word(scenario, 2, sep = '_')) %>%
-  mutate(across(ends_with('mk_p'),
-                list(sig = ~ifelse(.x <= 0.05, gcm, 'zzz')))) %>%
-  mutate(across(ends_with('sig'),
-                ~ifelse(is.na(.x),'zzz',.x))) %>%
-  mutate(well = factor(toupper(well), levels = toupper(wells_sel)),
-         gcm = factor(gcm, levels = gcm_order))
 
-#annual lines for a well
-ggplot(subset(dat_annual, year >= 1985 & well == 'rl02'), aes(x = year, y = sim, color = gcm)) +
-  geom_line() +
-  geom_line(data = subset(dat_annual, year %in% seq(1985,2024) & well == 'rl02'), 
+# scenario trends ---------------------------------------------------------
+library(trend)
+
+well_sel <- c('rl02')
+ggplot(filter(dat_annual, well == well_sel), aes(x = year, y = sim, color = gcm)) +
+  geom_line(alpha = 0.3) +
+  geom_line(data = filter(dat_annual, year %in% 1985:2025 & gcm == 'bcc-csm1-1', well == well_sel),
             aes(x = year, y = sim), color = 'black') +
-  geom_smooth(data = subset(dat_annual, year >= 2025 & well == 'rl02'), method = 'lm', se = F, linetype = 'dashed') +
-  facet_grid(rows = vars(gcm), cols = vars(rcp))
-
-ggplot(subset(dat_annual, year >= 1985 & well == 'rl02'), aes(x = year, y = rch, color = gcm)) +
-  geom_line() +
-  geom_line(data = subset(dat_annual, year %in% seq(1985,2024) & well == 'rl02'), 
-            aes(x = year, y = rch), color = 'black') +
-  geom_smooth(data = subset(dat_annual, year >= 2025 & well == 'rl02'), method = 'lm', se = F, linetype = 'dashed') +
-  facet_grid(rows = vars(gcm), cols = vars(rcp))
-
-ggplot(subset(dat_annual, year >= 1985 & well == 'rl02'), aes(x = year, y = irr, color = gcm)) +
-  geom_line() +
-  geom_line(data = subset(dat_annual, year %in% seq(1985,2024) & well == 'rl02'), 
-            aes(x = year, y = irr), color = 'black') +
-  geom_smooth(data = subset(dat_annual, year >= 2025 & well == 'rl02'), method = 'lm', se = F, linetype = 'dashed') +
-  facet_grid(rows = vars(gcm), cols = vars(rcp))
-
-
-#annual bars
-ggplot(trends_annual, aes(x = rcp, color = gcm, fill = sim_mk_p_sig, y = sim_mk)) +
-  geom_col(position = position_dodge2(padding = 0.15), width = 0.75) +
-  geom_hline(yintercept = 0) +
-  facet_wrap(vars(well), nrow = 1) +
-  scale_x_discrete(limits = c('rcp45', 'rcp85'), labels = c('4.5', '8.5'), name = 'RCP') +
-  scale_color_manual(limits = gcm_order,
-                     values = gg_color_hue(5), guide = NULL) +
-  scale_fill_manual(limits = c(gcm_order, 'zzz'),
-                    values = c(gg_color_hue(5), 'white'), guide = NULL) +
-  ylab('M-K Trend')
-ggsave('figures/model_outputs/projections/sim_trend_bars.png',
-       height = 2.5, width = 10, units = 'in')
-
-ggplot(trends_annual, aes(x = rcp, color = gcm, fill = rch_mk_p_sig, y = rch_mk)) +
-  geom_col(position = position_dodge2(padding = 0.15), width = 0.75) +
-  geom_hline(yintercept = 0) +
-  facet_wrap(vars(well), nrow = 1) +
-  scale_x_discrete(limits = c('rcp45', 'rcp85'), labels = c('4.5', '8.5'), name = 'RCP') +
-  scale_color_manual(limits = gcm_order,
-                     values = gg_color_hue(5), guide = NULL) +
-  scale_fill_manual(limits = c(gcm_order, 'zzz'),
-                    values = c(gg_color_hue(5), 'white'), guide = NULL) +
-  ylab('M-K Trend')
-ggsave('figures/model_outputs/projections/rch_trend_bars.png',
-       height = 2.5, width = 10, units = 'in')
-
-ggplot(trends_annual, aes(x = rcp, color = gcm, fill = irr_mk_p_sig, y = irr_mk)) +
-  geom_col(position = position_dodge2(padding = 0.15), width = 0.75) +
-  geom_hline(yintercept = 0) +
-  facet_wrap(vars(well), nrow = 1) +
-  scale_x_discrete(limits = c('rcp45', 'rcp85'), labels = c('4.5', '8.5'), name = 'RCP') +
-  scale_color_manual(limits = gcm_order,
-                     values = gg_color_hue(5), guide = NULL) +
-  scale_fill_manual(limits = c(gcm_order, 'zzz'),
-                    values = c(gg_color_hue(5), 'white'), guide = NULL) +
-  ylab('M-K Trend')
-ggsave('figures/model_outputs/projections/irr_trend_bars.png',
-       height = 2.5, width = 10, units = 'in')
-
-
-
-
-# ensemble means ----------------------------------------------------------
-dat_means <- dat_annual %>%
-  group_by(well, year, rcp) %>%
-  summarise(across(c(sim, rch, irr),
-                   list(mean = mean, min = min, max = max, median = median,
-                        q80 = ~quantile(.x, 0.8),
-                        q20 = ~quantile(.x, 0.2)))) %>%
-  mutate(well = factor(well, levels = wells_sel))
-  
-ggplot(subset(dat_means, year >= 2025), aes(x = year, color = well)) +
-  geom_ribbon(aes(ymin = sim_min, ymax = sim_max, fill = well), alpha = 0.3) +
-  geom_line(aes(y = sim_mean), linewidth = 1) +
-  geom_smooth(aes(y = sim_mean), method = 'lm', se = F, linetype = 'dashed', color = 'black', alpha = 0.7) +
-  # geom_smooth(aes(y = sim_min), method = 'lm', se = F, linetype = 'dashed', color = 'black', alpha = 0.7) +
-  # geom_smooth(aes(y = sim_max), method = 'lm', se = F, linetype = 'dashed', color = 'black', alpha = 0.7) +
-  geom_line(data = subset(dat_means, year %in% seq(1985,2025)), 
-            aes(y = sim_mean), color = 'black') +
-  facet_wrap(vars(rcp,well), scales = 'free_y', nrow = 2) +
-  ylab('Groundwater Level [m]') +
+  geom_smooth(se = F) +
   xlab(NULL) +
-  theme(legend.position = 'none',
-        strip.text = element_blank(),
-        text = element_text(size = 16))
-ggsave('figures/model_outputs/projections/drivers_boxes.png',
-       height = 3, width = 5, units = 'in')
+  ylab(NULL) +
+  scale_color_discrete(guide = NULL) +
+  facet_wrap(vars(model_name, rcp), scales = 'fixed', nrow = 4) +
+  theme(strip.text = element_blank(),
+        text = element_text(size = 14))
+ggsave('figures/model_outputs/projections/rl02_spaghetti.png',
+       height = 8, width = 4, units = 'in', dpi = 1000)
 
-mean_trends <- dat_means %>%
-  group_by(well, rcp) %>%
-  summarise(across(ends_with('mean'),
-            list(
-              coef = ~summary(lm(.x~year))$coefficients[2,1],
-              p = ~summary(lm(.x~year))$coefficients[2,4],
-              mk = ~mmkh(.x)['Tau'],
-              mk_p = ~mmkh(.x)['new P-value']
-            )))
-bar_dat <- pivot_longer(mean_trends, ends_with('mean_mk'), names_to = 'var', values_to = 'mk') %>%
-  pivot_longer(ends_with('mk_p'), names_to = 'var2', values_to = 'mk_p') %>%
+scenario_trends <- dat_annual %>%
+  filter(year >= 2026) %>%
+  group_by(well, model_name, gcm, rcp) %>%
+  summarise(across(c(sim, rch, irr),
+                   list(mk_tau = ~mk.test(.x)$estimates[['tau']],
+                        mk_p = ~mk.test(.x)$p.value,
+                        sen = ~sens.slope(.x)$estimates[["Sen's slope"]]))) %>%
+  pivot_longer(ends_with('_tau'), names_to = 'var', values_to = 'mk') %>%
+  pivot_longer(ends_with('_p'), names_to = 'var2', values_to = 'p') %>%
+  pivot_longer(ends_with('_sen'), names_to = 'var3', values_to = 'sen') %>%
   mutate(var = word(var,1,sep = '_'),
-         var2 = word(var2,1,sep='_')) %>%
-  filter(var == var2) %>% 
-  select(well, rcp, var, mk, mk_p) %>%
+         var2 = word(var2,1,sep='_'),
+         var3 = word(var3,1,sep='_')) %>%
+  filter(var == var2,
+         var == var3) %>% 
+  select(well, gcm, rcp, var, mk, sen, p) %>%
   mutate(var = factor(var, levels = c('sim', 'rch', 'irr')),
-         sig = mk_p <= 0.05)
+         sig = p <= 0.05)
 
-ggplot(subset(bar_dat), aes(x = var, y = mk, fill = well)) +
-  geom_col(position = position_dodge2(padding = 0), color = 'black', width = 0.8) +
+ggplot(subset(scenario_trends, model_name == 'flex_irr_lump4_exp'), aes(x = var, y = mk, fill = var)) +
+  geom_hline(yintercept = c(-0.154, 0.154), lty = 'dashed', alpha = 0.5) +
   geom_hline(yintercept = 0) +
-  geom_text(aes(y = 0.75*mk, alpha = sig), label = '*') +
+  geom_boxplot() +
+  # geom_point(size = 2) +#position = position_dodge2(padding = 0), color = 'black', width = 0.8) +
+  # geom_text(aes(y = 0.75*mk, alpha = sig), label = '*') +
   scale_alpha_manual(values = c(0,1)) +
   facet_wrap(vars(rcp,well), nrow = 2) +
   ylab('Mann-Kendall Trend') +
   scale_x_discrete(name = NULL, labels = c('GWL', 'RCH', 'IRR')) +
+  scale_fill_manual(values = c('#F8766D', '#619CFF', '#00BA38')) +
   theme(legend.position = 'none',
-        strip.text = element_blank(),
+        # strip.text = element_blank(),
         axis.text.x = element_text(angle = 45, hjust = 1),
-        text = element_text(size = 16))
-ggsave('figures/model_outputs/projections/trend_bars.png',
-       height = 4, width = 9, units = 'in')
+        text = element_text(size = 12))
+ggsave('figures/model_outputs/projections/driver_boxes_exp.png',
+       height = 5, width = 8, units = 'in', dpi = 1000)
+
+
+# isolate sens slopes -----------------------------------------------------
+
+obs_files <- list.files(paste0('data/models/',files[,1],'/',files[,2],'/out/train_series/'), full.names = T)
+obs <- read_csv(obs_files[str_detect(obs_files, 'full_cal.csv')]) %>%
+  rename(date = 1) %>%
+  mutate(gwl = Simulation - step) %>%
+  group_by(well, year = year(date)) %>%
+  summarise(gwl = mean(gwl))
+
+
+
+projs <- dat_annual %>%
+  mutate(scen = paste0(rcp,'_',word(model_name, -1, sep = '_')),
+         scen = factor(scen, levels = c('rcp45_bau', 'rcp85_bau', 'rcp45_exp', 'rcp85_exp'))) %>%
+  filter(year >= 2026) %>%
+  select(well, scen, gcm, year, gwl = sim)
+projs_ribbon <- projs %>%
+  group_by(well, scen, year) %>%
+  summarise(gwl_mean = mean(gwl),
+            gwl_upper = quantile(gwl, 0.95),
+            gwl_lower = quantile(gwl, 0.05))
+  
+sens <- scenario_trends %>%
+  filter(var == 'sim') %>%
+  group_by(well, model_name, rcp) %>%
+  summarise(median_sen = median(sen),
+            upper_sen = quantile(sen, p = 0.95),
+            lower_sen = quantile(sen, p = 0.05)) %>%
+  mutate(scen = paste0(rcp,'_',word(model_name, -1, sep = '_')),
+         scen = factor(scen, levels = c('rcp45_bau', 'rcp85_bau', 'rcp45_exp', 'rcp85_exp'))) %>%
+  ungroup(.)
+
+projs_trends <- expand.grid(well = unique(sens$well), scen = unique(sens$scen), year = 2026:2099) %>%
+  left_join(select(filter(obs, year == 2025), well, int = gwl)) %>%
+  left_join(select(sens, well, scen, contains('sen'))) %>%
+  mutate(median_trend = median_sen*(year-2025) + int,
+         upper_trend = upper_sen*(year-2025) + int,
+         lower_trend = lower_sen*(year-2025) + int)
+projs_trends_sigs <- scenario_trends %>%
+  filter(var == 'sim') %>%
+  group_by(well, model_name, rcp) %>%
+  summarise(sig = t.test(mk)$p.value)
+
+wells_sel <- c('rl02', 'wb01', 'sn01', 'dg01')
+wells_sel <- c('sn01')
+scen_labels <- c('4.5\nCons.', '8.5\nCons.', '4.5\nExp.', '8.5\nExp.')
+scen_colors <- c("#00BFC4", "#F8766D", "#7CAE00", "#C77CFF")
+ggplot() +
+  geom_line(data = filter(obs, well %in% wells_sel), aes(x = year, y = gwl), color = 'black', size = 0.7) +
+  # geom_line(data = filter(projs, well %in% wells_sel), aes(x = year, y = gwl, color = scen, lty = gcm), alpha = 0.1) +
+  scale_linetype_manual(values = rep('solid', length(unique(projs$gcm))), guide = NULL) +
+  # geom_ribbon(data = filter(projs_trends, well %in% wells_sel), aes(x = year, ymax = upper_trend, ymin = lower_trend, fill = scen), alpha = 0.2) +
+  geom_ribbon(data = filter(projs_ribbon, well %in% wells_sel), aes(x = year, ymax = gwl_upper, ymin = gwl_lower, fill = scen), alpha = 0.1, size = 0.4) +
+  geom_line(data = filter(projs_ribbon, well %in% wells_sel), aes(x = year, y = gwl_mean, color = scen), size = 0.7) +
+  # geom_line(data = filter(projs_trends, well %in% wells_sel), aes(x = year, y = median_trend, color = scen), linewidth = 1, lty = 'dashed') +
+  # geom_hline(data = filter(well_info, well %in% wells_sel), aes(yintercept = river_datum/3.281)) +
+  scale_color_manual(guide = NULL, values = scen_colors) +
+  scale_fill_discrete(guide = NULL) +
+  ylab(NULL) +
+  xlab(NULL) +
+  facet_wrap(vars(factor(well, levels = wells_sel)), scales = 'free', nrow = 1)+
+  theme(text = element_text(size = 14),
+        strip.text = element_blank(),
+        plot.margin = unit(c(3,3,3,3), 'mm'))
+        # panel.spacing = unit(0.25, 'in'))
+ggsave(paste0('figures/model_outputs/projections/',wells_sel,'_trend_ts.png'),
+       height = 2.8, width = 3.5, units = 'in', dpi = 1200)
+
+
+ggplot(filter(sens, well %in% wells_sel), aes(x = scen, y = median_sen*100, fill = scen)) +
+  geom_hline(yintercept = 0) +
+  geom_col(color = 'black') +
+  geom_errorbar(aes(ymin = lower_sen*100, ymax = upper_sen*100), color = 'grey30', width = 0.5) +
+  ylim(c(min(sens$lower_sen)*100, max(sens$upper_sen)*100)) +
+  ylab(NULL) +
+  scale_x_discrete(labels = scen_labels, name = NULL) +
+  scale_fill_manual(guide = NULL, values = scen_colors) +
+  facet_wrap(vars(factor(well, levels = wells_sel)), scales = 'fixed', nrow = 1) +
+  theme(text = element_text(size = 14),
+        strip.text = element_blank())
+        # panel.spacing = unit(0.25, 'in'))
+ggsave(paste0('figures/model_outputs/projections/',wells_sel,'_trend_bars.png'),
+       height = 2.5, width = 3.2, units = 'in', dpi = 1200)
+# compare drivers between models ------------------------------------------
+
+mean_dat_annual <- dat_annual %>%
+  group_by(well, model_name, year) %>%
+  summarise(across(c(sim, rch, irr), mean))
+
+ggplot(mean_dat_annual, aes(x = year, y = irr, color = model_name)) +
+  geom_line()
+
+lm_dat <- filter(mean_dat_annual, year >= 2027) %>%
+  pivot_wider(id_cols = c(well, year), names_from = model_name, values_from = irr)
+
+lm(flex_lump4_upirr10 ~ flex_lump4, data = lm_dat)
+lm(flex_lump4_upirr20 ~ flex_lump4, data = lm_dat)
+
+ggplot(lm_dat, aes(x = flex_lump4)) +
+  geom_abline(slope = 1.5) +
+  geom_point(aes(y = flex_lump4_upirr10), color = 'forestgreen') +
+  geom_point(aes(y = flex_lump4_upirr20), color = 'steelblue') +
+  xlim(c(-1,0)) +
+  ylim(c(-1.1,0))

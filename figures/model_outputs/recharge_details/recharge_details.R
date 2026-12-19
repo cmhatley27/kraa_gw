@@ -5,8 +5,8 @@ source('scripts/functions/theme.R')
 source('scripts/functions/rch_models.R')
 
 well_sel <- 'dg01'
-model_name <- 'flex'
-year_sel <- 2012
+model_name <- 'flex_lump4'
+year_sel <- 2018:2025
 
 save <- F
 
@@ -33,10 +33,10 @@ params <- read_csv(param_files[length(param_files)]) %>%
 gwl_dat <- left_join(sim, gwl)
 gwl_plot <- ggplot(subset(gwl_dat, year(date) %in% year_sel), aes(x = date, y = gwl)) +
   geom_line() +
-  # geom_line(aes(y = sim), color = 'white') +
+  geom_line(aes(y = sim), color = 'red') +
   scale_x_date(name = NULL) +
   ylab('Groundwater Level')
-# gwl_plot
+gwl_plot
 
 # recharge model ----------------------------------------------------------
 gam = params$optimal[params$param == 'recharge_gamma']
@@ -46,7 +46,7 @@ if('recharge_alpha' %in% params$param){
   alpha = params$optimal[params$param == 'recharge_alpha']
   model_output <- smodel(precip$date, precip$precip, et$et, gam, ks, srmax, alpha, bal_correct = T)
 } else{
-  model_output <- smodel(precip$date, precip$precip, et$et, gam, ks, srmax)
+  model_output <- smodel(precip$date, precip$precip, et$et, gam, ks, srmax, bal_correct = F)
 }
 model_output <- model_output %>%
   left_join(gwl)
@@ -56,22 +56,25 @@ annual_rch <- group_by(model_output, year = year(date)) %>%
 print(paste0('Mean Annual Recharge: ',mean(annual_rch$r)))
 print(paste0('Selected Annual Recharge: ',annual_rch$r[annual_rch$year %in% year_sel]))
 
-sm_plot <- ggplot(subset(model_output, year(date) == year_sel),
-                  aes(x = date, y = s/srmax)) +
+sm_plot <- ggplot(subset(model_output, year(date) %in% year_sel),
+                  aes(x = date, y = s)) +
   geom_hline(yintercept = 0) +
   geom_line(color = 'red') +
   geom_col(aes(y = p/max(p)), alpha = 0.2) +
-  ylim(c(0,1)) +
+  # ylim(c(0,1)) +
   scale_x_date(name = NULL) +
-  ylab('Soil Moisture [%]')
-# sm_plot
+  ylab('Soil Moisture [mm]')
+sm_plot
 
 sm_rch_relationship <- ggplot(subset(model_output, year(date) %in% year_sel),
-                              aes(y = s/srmax, x = ks*(s/srmax)^gam)) +
+                              aes(y = ks*(s/srmax)^gam, x = s)) +
   geom_line(color = 'black') +
-  scale_y_continuous(name = 'Soil Moisture [%]', limits = c(0,1)) +
-  xlab('Recharge [mm]')
-# sm_rch_relationship
+  xlab('Soil Moisture [mm]') +
+  # scale_y_continuous(name = 'Soil Moisture [%]', limits = c(0,1)) +
+  ylab('Recharge [mm]')
+sm_rch_relationship
+ggsave(paste0('figures/model_outputs/recharge_details/',well_sel,'_',model_name,'_function.png'),
+       height = 2, width = 2.5, units= 'in')
 
 
 rch_plot <- ggplot(subset(model_output, year(date) %in% year_sel),
@@ -81,7 +84,7 @@ rch_plot <- ggplot(subset(model_output, year(date) %in% year_sel),
   geom_col(aes(y = p), alpha = 0.2) +
   scale_x_date(name = NULL) +
   ylab('Recharge [mm]')
-# rch_plot
+rch_plot
 
 # convolutions ------------------------------------------------------------
 ef <- function(x,A,a) (A/a)*(exp(-x/a))
@@ -101,7 +104,7 @@ tf_plot <- tibble(x = seq(1,length(rch_tf)), y = rch_tf) %>%
     geom_line() +
     scale_x_continuous(name = 'Days', limits = c(0, 365*5)) +
     ylab('GW Rise [m]')
-# tf_plot
+tf_plot
 
 conv_plot <- tibble(date = precip$date, r = rch_conv) %>%
   filter(year(date) %in% year_sel) %>%
@@ -109,7 +112,7 @@ conv_plot <- tibble(date = precip$date, r = rch_conv) %>%
     geom_line() +
     scale_x_date(name = NULL) +
     ylab('GW Rise [m]')
-# conv_plot
+conv_plot
 
 # combine -----------------------------------------------------------------
 library(patchwork)
